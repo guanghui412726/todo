@@ -3,6 +3,69 @@ import XCTest
 @testable import Todo
 
 final class TaskStoreTests: XCTestCase {
+    private enum SaveFailure: Error { case injected }
+
+    @MainActor
+    private func failingStore(_ context: ModelContext) -> TaskStore {
+        TaskStore(modelContext: context, saveContext: { _ in throw SaveFailure.injected })
+    }
+
+    @MainActor
+    func testFailedAddThenRetryInsertsOnlyOneTaskAndPreservesPendingInsert() throws {
+        let context = try TestModelContainer.makeContext()
+        context.insert(TaskItem(title: "pending"))
+
+        XCTAssertThrowsError(try failingStore(context).add(title: "retry", dueAt: nil))
+        XCTAssertEqual(try context.fetch(FetchDescriptor<TaskItem>()).map(\.title), ["pending"])
+
+        try TaskStore(modelContext: context).add(title: "retry", dueAt: nil)
+        let saved = try ModelContext(context.container).fetch(FetchDescriptor<TaskItem>())
+        XCTAssertEqual(saved.map(\.title).sorted(), ["pending", "retry"])
+    }
+
+    @MainActor
+    func testFailedToggleRestoresCompletionTimestampAndPreservesPendingEdit() throws {
+        let context = try TestModelContainer.makeContext()
+        let completedAt = Date(timeIntervalSince1970: 4_000)
+        let task = TaskItem(title: "original", isCompleted: true, completedAt: completedAt)
+        context.insert(task)
+        try context.save()
+        task.title = "edited"
+
+        XCTAssertThrowsError(try failingStore(context).toggleCompletion(task))
+        XCTAssertTrue(task.isCompleted)
+        XCTAssertEqual(task.completedAt, completedAt)
+        XCTAssertEqual(task.title, "edited")
+
+        try TaskStore(modelContext: context).toggleCompletion(task)
+        let saved = try XCTUnwrap(ModelContext(context.container).fetch(FetchDescriptor<TaskItem>()).first)
+        XCTAssertFalse(saved.isCompleted)
+        XCTAssertNil(saved.completedAt)
+        XCTAssertEqual(saved.title, "edited")
+    }
+
+    @MainActor
+    func testFailedDeleteKeepsTaskAndPreservesPendingEditsWhenSavingAgain() throws {
+        let context = try TestModelContainer.makeContext()
+        let store = TaskStore(modelContext: context)
+        let task = try store.add(title: "original", dueAt: nil)
+        let undo = UndoManager()
+        context.undoManager = undo
+        task.title = "edited"
+        context.insert(TaskItem(title: "pending"))
+
+        XCTAssertThrowsError(try failingStore(context).delete(task))
+        XCTAssertFalse(task.isDeleted)
+        XCTAssertTrue(context.undoManager === undo)
+
+        try store.save()
+        let saved = try ModelContext(context.container).fetch(FetchDescriptor<TaskItem>())
+        XCTAssertEqual(saved.map(\.title).sorted(), ["edited", "pending"])
+        try store.delete(task)
+        let remaining = try ModelContext(context.container).fetch(FetchDescriptor<TaskItem>())
+        XCTAssertEqual(remaining.map(\.title), ["pending"])
+    }
+
     @MainActor
     func testAddTrimsTitleAndRejectsBlank() throws {
         let context = try TestModelContainer.makeContext()

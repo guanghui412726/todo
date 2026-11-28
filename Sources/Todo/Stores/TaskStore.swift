@@ -9,10 +9,16 @@ enum TaskStoreError: Error, Equatable {
 @MainActor
 final class TaskStore {
     private let modelContext: ModelContext
+    private let saveContext: (ModelContext) throws -> Void
     private let now: () -> Date
 
-    init(modelContext: ModelContext, now: @escaping () -> Date = Date.init) {
+    init(
+        modelContext: ModelContext,
+        saveContext: @escaping (ModelContext) throws -> Void = { try $0.save() },
+        now: @escaping () -> Date = Date.init
+    ) {
         self.modelContext = modelContext
+        self.saveContext = saveContext
         self.now = now
     }
 
@@ -24,23 +30,47 @@ final class TaskStore {
 
         let item = TaskItem(title: trimmed, createdAt: now(), dueAt: dueAt)
         modelContext.insert(item)
-        try save()
+        try save { modelContext.delete(item) }
         return item
     }
 
     func toggleCompletion(_ item: TaskItem) throws {
+        let wasCompleted = item.isCompleted
+        let previousCompletion = item.completedAt
         item.isCompleted.toggle()
         item.completedAt = item.isCompleted ? now() : nil
-        try save()
+        try save {
+            item.isCompleted = wasCompleted
+            item.completedAt = previousCompletion
+        }
     }
 
     func delete(_ item: TaskItem) throws {
+        // Record only this deletion. Reinserting a deleted SwiftData model can lose pending edits.
+        modelContext.processPendingChanges()
+        let originalUndoManager = modelContext.undoManager
+        let undo = UndoManager()
+        modelContext.undoManager = undo
+        defer { modelContext.undoManager = originalUndoManager }
+
+        undo.beginUndoGrouping()
         modelContext.delete(item)
-        try save()
+        modelContext.processPendingChanges()
+        undo.endUndoGrouping()
+        try save { undo.undoNestedGroup() }
     }
 
     func save() throws {
-        try modelContext.save()
+        try saveContext(modelContext)
+    }
+
+    private func save(onFailure restore: () -> Void) throws {
+        do {
+            try save()
+        } catch {
+            restore()
+            throw error
+        }
     }
 
     nonisolated static func sortedActive(_ items: [TaskItem], now _: Date = Date()) -> [TaskItem] {
