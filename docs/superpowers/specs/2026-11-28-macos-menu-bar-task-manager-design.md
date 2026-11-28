@@ -86,7 +86,7 @@ Todo 是一个原生 macOS 菜单栏任务管理应用。用户无需打开主�
 
 ```text
 TodoApp
-├── MenuBarExtra / App 生命周期
+├── NSStatusItem / NSPopover / App 生命周期
 ├── SwiftUI Views
 │   ├── TaskPanelView
 │   ├── TaskComposerView
@@ -104,7 +104,9 @@ TodoApp
 
 ### 4.1 应用入口
 
-`TodoApp` 使用 `MenuBarExtra` 创建菜单栏应用，并使用 `.menuBarExtraStyle(.window)` 呈现自定义 SwiftUI 面板。应用默认不显示 Dock 图标，`LSUIElement` 设置为 `true`。
+`TodoApp` 使用 AppKit 的 `NSStatusItem` 创建菜单栏入口，以 `NSPopover` 承载 `NSHostingController<TaskPanelView>`。SwiftUI 负责全部业务界面，AppKit 外壳只负责菜单栏按钮、面板展开/收起、焦点恢复和全局快捷键触发。
+
+选择 `NSStatusItem + NSPopover` 而不是 `MenuBarExtra`，是因为全局快捷键必须能够可靠地主动展开同一个任务面板；`MenuBarExtra` 没有公开的编程式展开 API。应用默认不显示 Dock 图标，`LSUIElement` 设置为 `true`。
 
 ### 4.2 视图边界
 
