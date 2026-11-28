@@ -1,0 +1,65 @@
+import Foundation
+import SwiftData
+
+enum TaskStoreError: Error, Equatable {
+    case emptyTitle
+    case titleTooLong
+}
+
+@MainActor
+final class TaskStore {
+    private let modelContext: ModelContext
+    private let now: () -> Date
+
+    init(modelContext: ModelContext, now: @escaping () -> Date = Date.init) {
+        self.modelContext = modelContext
+        self.now = now
+    }
+
+    @discardableResult
+    func add(title: String, dueAt: Date?) throws -> TaskItem {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw TaskStoreError.emptyTitle }
+        guard trimmed.count <= 80 else { throw TaskStoreError.titleTooLong }
+
+        let item = TaskItem(title: trimmed, createdAt: now(), dueAt: dueAt)
+        modelContext.insert(item)
+        try save()
+        return item
+    }
+
+    func toggleCompletion(_ item: TaskItem) throws {
+        item.isCompleted.toggle()
+        item.completedAt = item.isCompleted ? now() : nil
+        try save()
+    }
+
+    func delete(_ item: TaskItem) throws {
+        modelContext.delete(item)
+        try save()
+    }
+
+    func save() throws {
+        try modelContext.save()
+    }
+
+    nonisolated static func sortedActive(_ items: [TaskItem], now _: Date = Date()) -> [TaskItem] {
+        // Ascending due dates already put every overdue item before every upcoming one.
+        items.sorted { lhs, rhs in
+            switch (lhs.dueAt, rhs.dueAt) {
+            case let (left?, right?) where left != right:
+                return left < right
+            case (_?, nil):
+                return true
+            case (nil, _?):
+                return false
+            default:
+                return lhs.createdAt < rhs.createdAt
+            }
+        }
+    }
+
+    nonisolated static func sortedCompleted(_ items: [TaskItem]) -> [TaskItem] {
+        items.sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+    }
+}
