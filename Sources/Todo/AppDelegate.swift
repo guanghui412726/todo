@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SwiftData
 import SwiftUI
 
@@ -10,11 +11,16 @@ extension Notification.Name {
 @MainActor
 final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
+    private let containerFactory: ModelContainerFactory
     private var container: ModelContainer?
     private let popover = NSPopover()
     private var presentation = PopoverPresentationState()
     private let shortcut = GlobalShortcutService()
     private let launchAtLogin = LaunchAtLoginService()
+
+    init(containerFactory: ModelContainerFactory = ModelContainerFactory()) {
+        self.containerFactory = containerFactory
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -31,23 +37,31 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
         popover.behavior = .transient
         popover.delegate = self
         let shortcutStatus = shortcut.start { [weak self] in self?.showPopover() }
+        popover.contentViewController = makePanelController(shortcutStatus: shortcutStatus)
+    }
+
+    func makePanelController(shortcutStatus: GlobalShortcutService.State) -> NSViewController {
         do {
-            let container = try ModelContainer(for: TaskItem.self)
-            self.container = container
+            let container = try containerFactory.make()
             let context = container.mainContext
             let active = FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isCompleted })
             updateStatusItem(activeCount: try context.fetchCount(active))
+            self.container = container
             let panel = TaskPanelView(store: TaskStore(modelContext: context),
                                       launchAtLogin: launchAtLogin,
-                                      shortcutStatus: shortcutStatus) { [weak self] count in
+                                      shortcutStatus: shortcutStatus,
+                                      onClose: { [weak self] in self?.hidePopover() }) { [weak self] count in
                 self?.updateStatusItem(activeCount: count)
             }
-            popover.contentViewController = NSHostingController(rootView: panel.modelContainer(container))
+            return NSHostingController(rootView: panel.modelContainer(container))
         } catch {
-            popover.contentViewController = NSHostingController(rootView:
-                Text("无法打开本地任务清单，请重新启动 Todo。")
-                    .padding().frame(width: TaskTheme.panelWidth)
-            )
+            Logger(subsystem: "Todo", category: "Storage").error("Opening task storage failed: \(error.localizedDescription, privacy: .private)")
+            let view = StorageUnavailableView(retry: { [weak self] in
+                guard let self else { return }
+                popover.contentViewController = makePanelController(shortcutStatus: shortcutStatus)
+                requestInputFocus()
+            }, onClose: { [weak self] in self?.hidePopover() })
+            return NSHostingController(rootView: view)
         }
     }
 
@@ -98,5 +112,24 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
     private func requestInputFocus() {
         popover.contentViewController?.view.window?.makeKey()
         NotificationCenter.default.post(name: .focusTaskInput, object: self)
+    }
+}
+
+struct StorageUnavailableView: View {
+    let retry: () -> Void
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("无法打开本地任务清单", systemImage: "exclamationmark.triangle")
+                .font(.headline)
+            Text("暂时无法读取或保存任务。请重试，或重新启动 Todo。")
+            Button("重试", action: retry)
+                .accessibilityLabel("重新打开本地任务清单")
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding()
+        .frame(width: TaskTheme.panelWidth, alignment: .leading)
+        .onExitCommand(perform: onClose)
     }
 }

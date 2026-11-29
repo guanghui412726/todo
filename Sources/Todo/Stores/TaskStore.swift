@@ -1,9 +1,15 @@
 import Foundation
+import OSLog
 import SwiftData
 
 enum TaskStoreError: Error, Equatable {
     case emptyTitle
     case titleTooLong
+}
+
+struct TaskPersistenceError: LocalizedError {
+    let underlying: Error
+    var errorDescription: String? { "无法保存任务，请重试。" }
 }
 
 @MainActor
@@ -30,7 +36,7 @@ final class TaskStore {
 
         let item = TaskItem(title: trimmed, createdAt: now(), dueAt: dueAt)
         modelContext.insert(item)
-        try save { modelContext.delete(item) }
+        try saveMutation { modelContext.delete(item) }
         return item
     }
 
@@ -39,14 +45,14 @@ final class TaskStore {
         let previousCompletion = item.completedAt
         item.isCompleted.toggle()
         item.completedAt = item.isCompleted ? now() : nil
-        try save {
+        try saveMutation {
             item.isCompleted = wasCompleted
             item.completedAt = previousCompletion
         }
     }
 
     func delete(_ item: TaskItem) throws {
-        guard item.modelContext != nil, !item.isDeleted else { return try save() }
+        guard item.modelContext != nil, !item.isDeleted else { return try saveMutation() }
         modelContext.processPendingChanges()
         let pendingFields = item.hasChanges ? (
             title: item.title,
@@ -62,7 +68,7 @@ final class TaskStore {
             defer { undo?.enableUndoRegistration() }
             modelContext.delete(item)
             modelContext.processPendingChanges()
-            try save {
+            try saveMutation {
                 modelContext.insert(item)
                 // Finish cancelling the deletion before SwiftData starts tracking edits again.
                 modelContext.processPendingChanges()
@@ -88,16 +94,22 @@ final class TaskStore {
         }
     }
 
-    func save() throws {
-        try saveContext(modelContext)
+    func save() throws(TaskPersistenceError) {
+        do {
+            try saveContext(modelContext)
+        } catch {
+            Logger(subsystem: "Todo", category: "Storage").error("Task save failed: \(error.localizedDescription, privacy: .private)")
+            throw TaskPersistenceError(underlying: error)
+        }
     }
 
-    private func save(onFailure restore: () -> Void) throws {
+    private func saveMutation(onFailure restore: () -> Void = {}) throws {
         do {
             try save()
         } catch {
             restore()
-            throw error
+            // CRUD callers receive the original failure after their mutation has been restored.
+            throw error.underlying
         }
     }
 
