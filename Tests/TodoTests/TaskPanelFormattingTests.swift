@@ -82,6 +82,27 @@ final class TaskPanelFormattingTests: XCTestCase {
     }
 
     @MainActor
+    func testListShrinksWhenPanelHasLessRoom() throws {
+        let context = try TestModelContainer.makeContext()
+        let store = TaskStore(modelContext: context)
+        for index in 1...24 {
+            try store.add(title: "任务 \(index)", dueAt: nil)
+        }
+        let root = TaskPanelView(store: store).modelContainer(context.container)
+        let host = NSHostingView(rootView: root.frame(height: 240))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+
+        let list = try XCTUnwrap(firstScrollView(in: host))
+        let document = try XCTUnwrap(list.documentView)
+        XCTAssertGreaterThan(list.bounds.height, 48)
+        XCTAssertLessThan(list.bounds.height, 240)
+        XCTAssertGreaterThan(document.bounds.height, list.contentSize.height)
+    }
+
+    @MainActor
     private func firstScrollView(in view: NSView) -> NSScrollView? {
         if let scroll = view as? NSScrollView { return scroll }
         for child in view.subviews {

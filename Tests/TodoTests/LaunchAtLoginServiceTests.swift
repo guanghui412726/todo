@@ -79,6 +79,14 @@ final class LaunchAtLoginServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testSettingsShowSeparateUnavailableStatusAndMenuBarFallback() {
+        let settings = SettingsView(isLaunchAtLoginEnabled: false, shortcutStatus: .unavailable, onChange: { _ in })
+        XCTAssertEqual(settings.shortcutStatusMessages, ["快捷键不可用", "可从菜单栏打开"])
+        let available = SettingsView(isLaunchAtLoginEnabled: false, shortcutStatus: .registered, onChange: { _ in })
+        XCTAssertTrue(available.shortcutStatusMessages.isEmpty)
+    }
+
+    @MainActor
     func testSettingsRenderExactMenuBarFallbackWhenShortcutRegistrationFails() throws {
         let shortcut = GlobalShortcutService(registerHotKey: { _, _, _ in
             OSStatus(eventHotKeyExistsErr)

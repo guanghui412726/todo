@@ -90,10 +90,15 @@ final class TaskStore {
 
         // Register the deletion after the save, when it may safely replace an earlier redo.
         if let undo, undo.isUndoRegistrationEnabled {
+            let restore: @MainActor @Sendable () -> Void = { [weak modelContext] in
+                guard let modelContext else { return }
+                modelContext.insert(item)
+                modelContext.processPendingChanges()
+            }
             undo.beginUndoGrouping()
-            undo.registerUndo(withTarget: modelContext) { context in
-                context.insert(item)
-                context.processPendingChanges()
+            undo.registerUndo(withTarget: modelContext) { _ in
+                // Undo invokes the handler synchronously on the main context's actor.
+                MainActor.assumeIsolated(restore)
             }
             undo.endUndoGrouping()
         }

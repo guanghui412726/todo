@@ -3,6 +3,7 @@ import SwiftUI
 
 enum TaskTheme {
     static let panelWidth: CGFloat = 380
+    static let panelMaxHeight: CGFloat = 600
     static let listHeight: CGFloat = 300
     static let rowHeight: CGFloat = 48
     static let primaryFont = Font.system(size: 13)

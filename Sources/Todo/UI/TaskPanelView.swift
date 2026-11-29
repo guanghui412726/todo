@@ -93,12 +93,14 @@ struct TaskPanelView: View {
                 if let failure = saves.pendingFailure { errorBanner(for: failure) }
             }
             .padding(16)
+            .layoutPriority(1)
             Divider()
             TaskListView(activeTasks: active, completedTasks: completed,
                          onToggle: { save(.toggle($0)) },
                          onDelete: { save(.delete($0)) })
         }
         .frame(width: TaskTheme.panelWidth)
+        .frame(maxHeight: TaskTheme.panelMaxHeight)
         .tint(TaskTheme.sage)
         .onExitCommand(perform: onClose)
         .onChange(of: active.count, initial: true) { _, count in onActiveCountChange(count) }

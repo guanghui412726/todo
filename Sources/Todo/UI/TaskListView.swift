@@ -32,7 +32,7 @@ struct TaskListView: View {
                 }
             }
         }
-        .frame(height: TaskTheme.listHeight)
+        .frame(minHeight: TaskTheme.rowHeight, idealHeight: TaskTheme.listHeight, maxHeight: TaskTheme.listHeight)
     }
 
     private func rows(_ tasks: [TaskItem]) -> some View {

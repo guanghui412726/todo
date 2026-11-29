@@ -157,13 +157,17 @@ final class TaskStoreTests: XCTestCase {
     @MainActor
     func testCompletingSetsCompletedAtAndUndoClearsIt() throws {
         let context = try TestModelContainer.makeContext()
-        let now = Date(timeIntervalSince1970: 2_000)
+        let createdAt = Date(timeIntervalSince1970: 2_000)
+        let completedAt = createdAt.addingTimeInterval(60)
+        var now = createdAt
         let store = TaskStore(modelContext: context, now: { now })
         let task = try store.add(title: "完成测试", dueAt: nil)
+        XCTAssertEqual(task.createdAt, createdAt)
 
+        now = completedAt
         try store.toggleCompletion(task)
         XCTAssertTrue(task.isCompleted)
-        XCTAssertEqual(task.completedAt, now)
+        XCTAssertEqual(task.completedAt, completedAt)
 
         try store.toggleCompletion(task)
         XCTAssertFalse(task.isCompleted)
