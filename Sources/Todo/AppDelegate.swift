@@ -14,6 +14,7 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
     private let popover = NSPopover()
     private var presentation = PopoverPresentationState()
     private let shortcut = GlobalShortcutService()
+    private let launchAtLogin = LaunchAtLoginService()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -29,13 +30,16 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
 
         popover.behavior = .transient
         popover.delegate = self
+        let shortcutStatus = shortcut.start { [weak self] in self?.showPopover() }
         do {
             let container = try ModelContainer(for: TaskItem.self)
             self.container = container
             let context = container.mainContext
             let active = FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isCompleted })
             updateStatusItem(activeCount: try context.fetchCount(active))
-            let panel = TaskPanelView(store: TaskStore(modelContext: context)) { [weak self] count in
+            let panel = TaskPanelView(store: TaskStore(modelContext: context),
+                                      launchAtLogin: launchAtLogin,
+                                      shortcutStatus: shortcutStatus) { [weak self] count in
                 self?.updateStatusItem(activeCount: count)
             }
             popover.contentViewController = NSHostingController(rootView: panel.modelContainer(container))
@@ -45,8 +49,6 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
                     .padding().frame(width: TaskTheme.panelWidth)
             )
         }
-
-        shortcut.start { [weak self] in self?.showPopover() }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
