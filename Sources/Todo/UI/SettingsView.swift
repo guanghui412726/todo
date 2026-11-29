@@ -6,10 +6,6 @@ struct SettingsView: View {
     var shortcutStatus: GlobalShortcutService.State = .stopped
     let onChange: (Bool) -> Void
 
-    var shortcutUnavailableMessage: String? {
-        shortcutStatus == .unavailable ? "可从菜单栏打开" : nil
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("登录时启动", isOn: Binding(get: { isLaunchAtLoginEnabled }, set: onChange))
@@ -23,8 +19,8 @@ struct SettingsView: View {
                 Text("⌘ ⇧ Space")
                     .accessibilityLabel("Command Shift 空格")
             }
-            if let shortcutUnavailableMessage {
-                Text("快捷键不可用，\(shortcutUnavailableMessage)")
+            if shortcutStatus == .unavailable {
+                Text("可从菜单栏打开")
                     .font(TaskTheme.secondaryFont)
                     .foregroundStyle(.secondary)
             }

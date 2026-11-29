@@ -1,5 +1,7 @@
 import Carbon
 import ServiceManagement
+import SwiftUI
+import Vision
 import XCTest
 @testable import Todo
 
@@ -77,14 +79,24 @@ final class LaunchAtLoginServiceTests: XCTestCase {
     }
 
     @MainActor
-    func testSettingsExposeMenuBarFallbackWhenShortcutRegistrationFails() {
+    func testSettingsRenderExactMenuBarFallbackWhenShortcutRegistrationFails() throws {
         let shortcut = GlobalShortcutService(registerHotKey: { _, _, _ in
             OSStatus(eventHotKeyExistsErr)
         })
         let status = shortcut.start(handler: { XCTFail("An unavailable shortcut must not fire") })
         let settings = SettingsView(isLaunchAtLoginEnabled: false, shortcutStatus: status, onChange: { _ in })
+        let renderer = ImageRenderer(content: settings
+            .frame(width: 348)
+            .background(.white)
+            .environment(\.colorScheme, .light))
+        renderer.scale = 4
+        let image = try XCTUnwrap(renderer.cgImage)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["zh-Hans", "en-US"]
+        try VNImageRequestHandler(cgImage: image).perform([request])
 
-        XCTAssertEqual(settings.shortcutUnavailableMessage, "可从菜单栏打开")
+        let lines = request.results?.compactMap { $0.topCandidates(1).first?.string } ?? []
+        XCTAssertTrue(lines.contains("可从菜单栏打开"), "Rendered text: \(lines)")
     }
 }
 
