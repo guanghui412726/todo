@@ -67,6 +67,44 @@ final class TaskStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testRedoAfterFailedDeleteReappliesEarlierTitleEdit() throws {
+        let context = try TestModelContainer.makeContext()
+        let store = TaskStore(modelContext: context)
+        let task = try store.add(title: "original", dueAt: nil)
+        let id = task.id
+        let undo = UndoManager()
+        context.undoManager = undo
+        task.title = "edited"
+        try store.save()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        undo.undo()
+        XCTAssertEqual(task.title, "original")
+        XCTAssertTrue(undo.canRedo)
+
+        XCTAssertThrowsError(try failingStore(context).delete(task)) {
+            XCTAssertEqual($0 as? SaveFailure, .injected)
+        }
+        XCTAssertFalse(task.isDeleted)
+        undo.redo()
+        let restored = try XCTUnwrap(context.fetch(FetchDescriptor<TaskItem>()).first)
+        XCTAssertEqual(restored.id, id)
+        XCTAssertEqual(restored.title, "edited")
+    }
+
+    @MainActor
+    func testFailedDeletePreservesAnAlreadyPendingDeletion() throws {
+        let context = try TestModelContainer.makeContext()
+        let task = try TaskStore(modelContext: context).add(title: "to delete", dueAt: nil)
+        context.delete(task)
+
+        XCTAssertThrowsError(try failingStore(context).delete(task))
+        XCTAssertTrue(task.isDeleted)
+
+        try context.save()
+        XCTAssertTrue(try ModelContext(context.container).fetch(FetchDescriptor<TaskItem>()).isEmpty)
+    }
+
+    @MainActor
     func testUndoSuccessfulDeleteRestoresTaskAndKeepsEarlierEditUndoable() throws {
         let context = try TestModelContainer.makeContext()
         let store = TaskStore(modelContext: context)

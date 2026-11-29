@@ -46,20 +46,46 @@ final class TaskStore {
     }
 
     func delete(_ item: TaskItem) throws {
-        // Record only this deletion. Reinserting a deleted SwiftData model can lose pending edits.
+        guard item.modelContext != nil, !item.isDeleted else { return try save() }
         modelContext.processPendingChanges()
-        let originalUndoManager = modelContext.undoManager
-        let undo = originalUndoManager ?? UndoManager()
-        if originalUndoManager == nil { modelContext.undoManager = undo }
-        defer {
-            if originalUndoManager == nil { modelContext.undoManager = nil }
+        let pendingFields = item.hasChanges ? (
+            title: item.title,
+            createdAt: item.createdAt,
+            dueAt: item.dueAt,
+            isCompleted: item.isCompleted,
+            completedAt: item.completedAt
+        ) : nil
+
+        let undo = modelContext.undoManager
+        undo?.disableUndoRegistration()
+        do {
+            defer { undo?.enableUndoRegistration() }
+            modelContext.delete(item)
+            modelContext.processPendingChanges()
+            try save {
+                modelContext.insert(item)
+                // Finish cancelling the deletion before SwiftData starts tracking edits again.
+                modelContext.processPendingChanges()
+                if let pendingFields {
+                    item.title = pendingFields.title
+                    item.createdAt = pendingFields.createdAt
+                    item.dueAt = pendingFields.dueAt
+                    item.isCompleted = pendingFields.isCompleted
+                    item.completedAt = pendingFields.completedAt
+                    modelContext.processPendingChanges()
+                }
+            }
         }
 
-        undo.beginUndoGrouping()
-        modelContext.delete(item)
-        modelContext.processPendingChanges()
-        undo.endUndoGrouping()
-        try save { undo.undoNestedGroup() }
+        // Register the deletion after the save, when it may safely replace an earlier redo.
+        if let undo, undo.isUndoRegistrationEnabled {
+            undo.beginUndoGrouping()
+            undo.registerUndo(withTarget: modelContext) { context in
+                context.insert(item)
+                context.processPendingChanges()
+            }
+            undo.endUndoGrouping()
+        }
     }
 
     func save() throws {
