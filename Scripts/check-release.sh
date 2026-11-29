@@ -15,6 +15,8 @@ check_key() {
         [[ "$actual" == "$expected" ]] || fail "$key must be $expected in $plist"
 }
 check_key CFBundleIdentifier string com.local.todo
+check_key CFBundleName string Todo
+check_key CFBundleDisplayName string Todo
 check_key LSUIElement bool true
 check_key CFBundleExecutable string Todo
 check_key CFBundlePackageType string APPL
@@ -27,9 +29,11 @@ binary="$app/Contents/MacOS/Todo"
 lipo "$binary" -verify_arch arm64 x86_64 || fail "Todo must contain arm64 and x86_64"
 echo "Todo architectures: $(lipo -archs "$binary")"
 codesign --verify --deep --strict --verbose=2 "$app" || fail "invalid app signature"
-signature=$(codesign --display --verbose=4 "$app" 2>&1)
-grep -qx 'Signature=adhoc' <<< "$signature" || fail "expected an ad-hoc signature"
-echo "Signature=adhoc"
+for arch in arm64 x86_64; do
+    signature=$(codesign --display --architecture "$arch" --verbose=4 "$app" 2>&1) &&
+        grep -qx 'Signature=adhoc' <<< "$signature" || fail "expected an ad-hoc signature for $arch"
+    echo "$arch Signature=adhoc"
+done
 
 mountpoint=$(mktemp -d "${TMPDIR:-/tmp}/todo-verify.XXXXXXXX")
 attached=false
@@ -43,10 +47,14 @@ trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$dmg" || fail "cannot attach Todo.dmg: $dmg"
 attached=true
-[[ -d "$mountpoint/Todo.app" ]] || fail "missing Todo.app in disk image"
+mounted_app="$mountpoint/Todo.app"
+mounted_binary="$mounted_app/Contents/MacOS/Todo"
+[[ -d "$mounted_app" && ! -L "$mounted_app" ]] || fail "Todo.app in disk image must be a directory, not a symlink"
+[[ -f "$mounted_binary" && -x "$mounted_binary" ]] || fail "missing executable in disk image: $mounted_binary"
 [[ -L "$mountpoint/Applications" && "$(readlink "$mountpoint/Applications")" == /Applications ]] ||
     fail "missing Applications link to /Applications in disk image"
-diff -qr "$app/Contents" "$mountpoint/Todo.app/Contents" || fail "mounted app differs from $app"
+codesign --verify --deep --strict --verbose=2 "$mounted_app" || fail "invalid app signature in disk image"
+diff -qr "$app/Contents" "$mounted_app/Contents" || fail "mounted app differs from $app"
 hdiutil detach "$mountpoint" || fail "cannot detach Todo.dmg"
 attached=false
 echo "PASS: validated $app and $dmg"
