@@ -1,43 +1,60 @@
 # Todo 发布验证记录
 
-验证日期为 2026-11-29（Asia/Shanghai），源码版本为 `9f10b77f27833e21e71329a3b56af795aeaff9d8`。验证在 macOS 主机上使用 Xcode 16.4（16F6）和 macOS 15.5 SDK。最低部署目标为 macOS 14.0。
+验证日期为 2026-11-29（Asia/Shanghai）。验证主机为 macOS 15.5（24F74，arm64），使用 Xcode 16.4（16F6）和 macOS 15.5 SDK。最低部署目标为 macOS 14.0。最终发布代码提交为 `18ad727`，产品按非公证、ad-hoc 签名方式交付。
 
-## 自动化测试和 Release 构建
+## 最终修复回归
 
 以下命令从仓库根目录运行。
 
 ```bash
-/Users/xy/Downloads/Xcode.app/Contents/Developer/usr/bin/xcodebuild -scheme Todo -destination 'platform=macOS' -derivedDataPath /tmp/todo-task8-derived -clonedSourcePackagesDirPath /tmp/todo-task8-packages test
+DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer xcrun xcodebuild -scheme Todo -destination 'platform=macOS' -derivedDataPath /tmp/todo-final-derived -clonedSourcePackagesDirPath /tmp/todo-final-packages -only-testing:TodoTests/TaskPanelFormattingTests -only-testing:TodoTests/LaunchAtLoginServiceTests -only-testing:TodoTests/TaskStoreTests test
+DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer xcrun xcodebuild -scheme Todo -destination 'platform=macOS' -derivedDataPath /tmp/todo-final-derived -clonedSourcePackagesDirPath /tmp/todo-final-packages test
+```
+
+专项测试执行 27 项，完整套件执行 43 项，两次均为零失败。面板布局探针在 240 pt 高的容器中测得 95 pt 的列表视口和 1,152 pt 的滚动内容。任务存储测试覆盖撤销与重做，并验证注入时钟推进 60 秒后写入的完成时间。
+
+## 最终自动化测试和 Release 构建
+
+以下命令从仓库根目录运行。
+
+```bash
+DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer xcrun xcodebuild -scheme Todo -configuration Release -destination 'generic/platform=macOS' -derivedDataPath build clean
 DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer bash Scripts/build-dmg.sh Release
 bash Scripts/check-release.sh dist/Todo.app dist/Todo.dmg
+DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer /Users/xy/Downloads/Xcode.app/Contents/Developer/usr/bin/xcodebuild -scheme Todo -destination 'platform=macOS' -derivedDataPath /tmp/todo-final-derived -clonedSourcePackagesDirPath /tmp/todo-final-packages test
+DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer bash Tests/Packaging/test-rollback.sh
+bash Tests/Packaging/test-release-sandbox.sh
 ```
 
 | 检查 | 结果 |
 | --- | --- |
-| 完整 XCTest 套件 | 退出码 `0`，`Executed 41 tests, with 0 failures`，`** TEST SUCCEEDED **`。输出包含预期的诊断日志，以及 Vision OCR 测试期间的 RenderBox 私有框架警告。 |
-| Release 重建 | 退出码 `0`，生成通用应用 `dist/Todo.app` 和安装镜像 `dist/Todo.dmg`。本次增量构建输出包含目的地选择警告和预览已禁用的提示。此前的全量 Release 构建在 `SettingsView` 和 `TaskStore` 中报告过两项 Sendable 警告。 |
-| Release 产物校验 | 退出码 `0`，`PASS: validated dist/Todo.app and dist/Todo.dmg`。可执行文件包含 `x86_64` 和 `arm64`，两个架构的签名均为 `Signature=adhoc`。独立 App 与镜像内 App 均通过严格签名校验。DMG 以只读方式挂载，`Applications` 链接指向 `/Applications`，两个 App 的 `Contents` 一致，校验结束后镜像已弹出。 |
+| 完整 XCTest 套件 | 退出码 `0`，`Executed 43 tests, with 0 failures`，`** TEST SUCCEEDED **`。输出包含测试主动模拟的存储失败日志，以及 Vision OCR 测试期间的 RenderBox 私有框架警告。 |
+| Release 重建 | 干净构建和打包均退出 `0`，生成通用应用 `dist/Todo.app` 和安装镜像 `dist/Todo.dmg`。 |
+| Release 产物校验 | 退出码 `0`，`PASS: validated dist/Todo.app and dist/Todo.dmg`。可执行文件包含 `x86_64` 和 `arm64`，两个架构的签名均为 `Signature=adhoc`，两个架构及镜像内应用的 `com.apple.security.app-sandbox` 均为布尔值 `true`。独立 App 与镜像内 App 均通过严格签名校验。DMG 以只读方式挂载，`Applications` 链接指向 `/Applications`，两个 App 的 `Contents` 一致，校验结束后镜像已弹出。 |
+| 发布失败回滚 | 退出码 `0`，`PASS: restored both dangling links after publication failed`。测试注入中途发布失败，并验证原有两个悬空符号链接均被恢复。 |
+| 沙盒校验回归 | 退出码 `0`，`PASS: rejected missing sandbox in source and mounted apps`。测试分别验证源 App 和镜像内 App 缺少沙盒权限时会被拒绝，并接受正确沙盒签名的配对产物。 |
 
 ## 产物、签名和安装
 
 ```bash
 codesign --display --verbose=4 dist/Todo.app
+codesign --display --entitlements - dist/Todo.app
 spctl --assess --type execute --verbose=4 dist/Todo.app
 shasum -a 256 dist/Todo.dmg dist/Todo.app/Contents/MacOS/Todo
 ```
 
-`codesign` 报告 `Identifier=com.local.todo`、Mach-O 通用二进制（`x86_64 arm64`）、`Signature=adhoc` 和 `TeamIdentifier=not set`。`spctl` 在沙盒外执行，退出码为 `3`，输出 `dist/Todo.app: rejected`，符合此 ad-hoc 签名、未经 Apple 公证的版本的预期。
+`codesign` 报告 `Identifier=com.local.todo`、Mach-O 通用二进制（`x86_64 arm64`）、`Signature=adhoc`、`TeamIdentifier=not set` 和 `com.apple.security.app-sandbox = true`。`spctl` 退出码为 `3`，输出 `dist/Todo.app: rejected`，符合此 ad-hoc 签名、未经 Apple 公证的版本的预期。
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `dist/Todo.dmg` | `862da8088e0f3c442ddbbdf2aeaa8e1ea7496a685fb7170de51dc9492fe140f6` |
-| `dist/Todo.app/Contents/MacOS/Todo` | `77384ed58503a430fa1b7f92e232b4e9c33dd90467627a9e7ddb26a24bba0d14` |
+| `dist/Todo.dmg` | `73ba4d15bde56a4c6abe9fbda1c073e5353f5ff1ed7ec87ea0e85bc7e74308d3` |
+| `dist/Todo.app/Contents/MacOS/Todo` | `8cb571a192ad25824aac337fdc842014b66e365971b1ffdfb020a89ff773c1ea` |
 
 打开 `Todo.dmg`，将 `Todo.app` 拖到 `Applications`，然后在“应用程序”中打开 Todo。从网络下载后，Gatekeeper 可能阻止首次打开。如果信任下载来源，可在首次尝试打开后前往“系统设置 → 隐私与安全性 → 仍要打开”，再确认打开。受管理的 Mac 可能受组织策略限制。本次记录验证了镜像挂载、应用内容与签名。拖拽安装及从下载镜像触发的首次打开流程待人工确认。
 
 ## 人工验收
 
-执行 `open dist/Todo.app` 后，`ps` 确认 `dist/Todo.app/Contents/MacOS/Todo` 进程运行。应用的 `LSUIElement` 为 `true`，启动时未观测到常规应用窗口。当前 GUI 自动化无法枚举该 `LSUIElement` 应用的菜单栏状态项或其临时弹出面板。尝试发送 `⌘ ⇧ Space` 后，面板与输入焦点的变化无法观测。以下检查需要在交互式 macOS 会话中人工确认。
+执行 `open -n "$PWD/dist/Todo.app"` 后，`ps aux | awk '/\\/Todo\\.app\\/Contents\\/MacOS\\/Todo/ && !/awk/ {print $2, $11}'` 确认新沙盒版进程运行。应用在 `~/Library/Containers/com.local.todo/Data/Library/Application Support` 创建了 `default.store`、WAL 和 SHM 文件；这只证明容器化存储能够初始化，不等同于人工任务重启持久化验收。应用的 `LSUIElement` 为 `true`，启动时未观测到常规应用窗口。当前 GUI 自动化无法枚举该 `LSUIElement` 应用的菜单栏状态项或其临时弹出面板。尝试发送 `⌘ ⇧ Space` 后，面板与输入焦点的变化无法观测。以下检查需要在交互式 macOS 会话中人工确认。
 
 | 验收项 | 人工状态 | 已有证据或待观察结果 |
 | --- | --- | --- |
@@ -59,5 +76,4 @@ shasum -a 256 dist/Todo.dmg dist/Todo.app/Contents/MacOS/Todo
 
 - 若刷新恰好发生在截止时刻，截止时间变色可能滞后最多一分钟。
 - Vision OCR 回归测试受主机和运行时影响，macOS 14 运行时尚未验证。
-- 发布回滚失败路径可能丢失原有的悬空符号链接备份。
-- 完成时间回归测试应在切换完成状态前推进注入时钟，以捕获错误沿用创建时间的情况。
+- 13 项交互式验收仍需要人工逐项观察；自动化结果不能替代这些检查。
