@@ -23,6 +23,16 @@ check_key CFBundlePackageType string APPL
 check_key LSMinimumSystemVersion string 14.0
 check_key CFBundleIconFile string AppIcon.icns
 
+check_sandbox() {
+    local target=$1 description=$2 arch enabled
+    for arch in arm64 x86_64; do
+        enabled=$(codesign --display --xml --architecture "$arch" --entitlements - "$target" 2>/dev/null |
+            plutil -extract 'com\.apple\.security\.app-sandbox' raw -expect bool -o - - 2>/dev/null) &&
+            [[ "$enabled" == true ]] || fail "app sandbox must be enabled in $description ($arch)"
+    done
+    echo "$description has App Sandbox enabled for arm64 and x86_64"
+}
+
 binary="$app/Contents/MacOS/Todo"
 [[ -f "$binary" && -x "$binary" ]] || fail "missing executable: $binary"
 [[ -s "$app/Contents/Resources/AppIcon.icns" ]] || fail "missing AppIcon.icns"
@@ -34,6 +44,7 @@ for arch in arm64 x86_64; do
         grep -qx 'Signature=adhoc' <<< "$signature" || fail "expected an ad-hoc signature for $arch"
     echo "$arch Signature=adhoc"
 done
+check_sandbox "$app" "source app"
 
 mountpoint=$(mktemp -d "${TMPDIR:-/tmp}/todo-verify.XXXXXXXX")
 attached=false
@@ -54,6 +65,7 @@ mounted_binary="$mounted_app/Contents/MacOS/Todo"
 [[ -L "$mountpoint/Applications" && "$(readlink "$mountpoint/Applications")" == /Applications ]] ||
     fail "missing Applications link to /Applications in disk image"
 codesign --verify --deep --strict --verbose=2 "$mounted_app" || fail "invalid app signature in disk image"
+check_sandbox "$mounted_app" "mounted app"
 diff -qr "$app/Contents" "$mounted_app/Contents" || fail "mounted app differs from $app"
 hdiutil detach "$mountpoint" || fail "cannot detach Todo.dmg"
 attached=false

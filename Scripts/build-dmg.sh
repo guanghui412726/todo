@@ -19,10 +19,10 @@ cleanup() {
     if [[ "$publishing" == true ]]; then
         # Move only outputs installed by this run, then restore the previous pair.
         for name in Todo.app Todo.dmg; do
-            if [[ ! -e "$work/new/$name" ]]; then
+            if [[ ! -e "$work/new/$name" && ! -L "$work/new/$name" ]]; then
                 mv "dist/$name" "$work/new/$name" || { echo "Recover outputs from $work" >&2; exit 1; }
             fi
-            if [[ -e "$work/old/$name" ]]; then
+            if [[ -e "$work/old/$name" || -L "$work/old/$name" ]]; then
                 mv "$work/old/$name" "dist/$name" || { echo "Recover outputs from $work" >&2; exit 1; }
             fi
         done
@@ -48,7 +48,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 install -m 755 "build/Build/Products/$configuration/Todo" "$app/Contents/MacOS/Todo"
 cp Resources/Info.plist "$app/Contents/Info.plist"
 iconutil -c icns Resources/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
-codesign --force --deep --sign - "$app"
+codesign --force --deep --sign - --entitlements Resources/Todo.entitlements "$app"
 
 ditto "$app" "$work/staging/Todo.app"
 ln -s /Applications "$work/staging/Applications"
