@@ -49,9 +49,11 @@ final class TaskStore {
         // Record only this deletion. Reinserting a deleted SwiftData model can lose pending edits.
         modelContext.processPendingChanges()
         let originalUndoManager = modelContext.undoManager
-        let undo = UndoManager()
-        modelContext.undoManager = undo
-        defer { modelContext.undoManager = originalUndoManager }
+        let undo = originalUndoManager ?? UndoManager()
+        if originalUndoManager == nil { modelContext.undoManager = undo }
+        defer {
+            if originalUndoManager == nil { modelContext.undoManager = nil }
+        }
 
         undo.beginUndoGrouping()
         modelContext.delete(item)

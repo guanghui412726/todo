@@ -67,6 +67,30 @@ final class TaskStoreTests: XCTestCase {
     }
 
     @MainActor
+    func testUndoSuccessfulDeleteRestoresTaskAndKeepsEarlierEditUndoable() throws {
+        let context = try TestModelContainer.makeContext()
+        let store = TaskStore(modelContext: context)
+        let task = try store.add(title: "original", dueAt: nil)
+        let id = task.id
+        let undo = UndoManager()
+        context.undoManager = undo
+        task.title = "edited"
+        try store.save()
+        // Let the edit's event group close before simulating the next user action.
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        XCTAssertEqual(undo.groupingLevel, 0)
+
+        try store.delete(task)
+        undo.undo()
+        let restored = try XCTUnwrap(context.fetch(FetchDescriptor<TaskItem>()).first)
+        XCTAssertEqual(restored.id, id)
+        XCTAssertEqual(restored.title, "edited")
+
+        undo.undo()
+        XCTAssertEqual(restored.title, "original")
+    }
+
+    @MainActor
     func testAddTrimsTitleAndRejectsBlank() throws {
         let context = try TestModelContainer.makeContext()
         let now = Date(timeIntervalSince1970: 1_000)
