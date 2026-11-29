@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import SwiftUI
 
 extension Notification.Name {
@@ -9,6 +10,7 @@ extension Notification.Name {
 @MainActor
 final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
+    private var container: ModelContainer?
     private let popover = NSPopover()
     private var presentation = PopoverPresentationState()
     private let shortcut = GlobalShortcutService()
@@ -19,6 +21,7 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
         statusItem = item
         if let button = item.button {
             button.image = TaskBeanIconRenderer.makeTemplateImage()
+            button.imagePosition = .imageLeading
             button.setAccessibilityLabel("Todo")
             button.target = self
             button.action = #selector(togglePopover)
@@ -26,7 +29,22 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
 
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: TaskPanelView())
+        do {
+            let container = try ModelContainer(for: TaskItem.self)
+            self.container = container
+            let context = container.mainContext
+            let active = FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isCompleted })
+            updateStatusItem(activeCount: try context.fetchCount(active))
+            let panel = TaskPanelView(store: TaskStore(modelContext: context)) { [weak self] count in
+                self?.updateStatusItem(activeCount: count)
+            }
+            popover.contentViewController = NSHostingController(rootView: panel.modelContainer(container))
+        } catch {
+            popover.contentViewController = NSHostingController(rootView:
+                Text("无法打开本地任务清单，请重新启动 Todo。")
+                    .padding().frame(width: TaskTheme.panelWidth)
+            )
+        }
 
         shortcut.start { [weak self] in self?.showPopover() }
     }
@@ -68,6 +86,11 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
     func popoverWillClose(_ notification: Notification) {
         presentation.close()
         NotificationCenter.default.post(name: .clearTaskInputFocus, object: self)
+    }
+
+    private func updateStatusItem(activeCount: Int) {
+        statusItem?.button?.title = " \(activeCount)"
+        statusItem?.button?.setAccessibilityLabel("Todo，\(activeCount) 项待办")
     }
 
     private func requestInputFocus() {
