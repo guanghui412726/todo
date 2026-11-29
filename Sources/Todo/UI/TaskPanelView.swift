@@ -9,8 +9,29 @@ enum TaskPanelMutation {
     case delete(TaskItem)
 
     var canRetry: Bool {
-        if case let .add(draft) = self { return !draft.trimmedTitle.isEmpty }
-        return true
+        switch self {
+        case let .add(draft): return !draft.trimmedTitle.isEmpty
+        case let .toggle(task), let .delete(task): return task.modelContext != nil && !task.isDeleted
+        }
+    }
+
+    var failureMessage: String {
+        switch self {
+        case .add: return "无法添加任务"
+        case let .toggle(task): return canRetry ? "无法更改“\(task.title)”的完成状态" : "该任务已删除"
+        case let .delete(task): return canRetry ? "无法删除“\(task.title)”" : "该任务已删除"
+        }
+    }
+
+    fileprivate func matches(_ other: Self) -> Bool {
+        switch (self, other) {
+        case let (.add(left), .add(right)):
+            return left === right
+        case let (.toggle(left), .toggle(right)), let (.delete(left), .delete(right)):
+            return left === right || left.persistentModelID == right.persistentModelID
+        default:
+            return false
+        }
     }
 
     func perform(in store: TaskStore) throws {
@@ -18,6 +39,28 @@ enum TaskPanelMutation {
         case let .add(draft): try draft.save(in: store)
         case let .toggle(task): try store.toggleCompletion(task)
         case let .delete(task): try store.delete(task)
+        }
+    }
+}
+
+@MainActor
+struct TaskPanelSaves {
+    private var failures: [TaskPanelMutation] = []
+    var pendingFailure: TaskPanelMutation? { failures.first }
+
+    mutating func dismissPendingFailure() {
+        if !failures.isEmpty { failures.removeFirst() }
+    }
+
+    mutating func perform(_ mutation: TaskPanelMutation, in store: TaskStore) throws {
+        do {
+            try mutation.perform(in: store)
+            failures.removeAll { $0.matches(mutation) }
+        } catch {
+            if !failures.contains(where: { $0.matches(mutation) }) {
+                failures.append(mutation)
+            }
+            throw error
         }
     }
 }
@@ -30,7 +73,7 @@ struct TaskPanelView: View {
     var onActiveCountChange: (Int) -> Void = { _ in }
     @Query private var tasks: [TaskItem]
     @AppStorage("launchAtLogin") private var isLaunchAtLoginEnabled = false
-    @State private var failedMutation: TaskPanelMutation?
+    @State private var saves = TaskPanelSaves()
     @State private var showsSettings = false
     @State private var launchAtLoginMessage: String?
 
@@ -47,7 +90,7 @@ struct TaskPanelView: View {
                                  onChange: changeLaunchAtLogin)
                 }
                 TaskComposerView { save(.add($0)) }
-                if let failedMutation { errorBanner(for: failedMutation) }
+                if let failure = saves.pendingFailure { errorBanner(for: failure) }
             }
             .padding(16)
             Divider()
@@ -110,17 +153,18 @@ struct TaskPanelView: View {
 
     private func errorBanner(for mutation: TaskPanelMutation) -> some View {
         HStack {
-            Label("任务未保存", systemImage: "exclamationmark.circle")
+            Label(mutation.failureMessage, systemImage: "exclamationmark.circle")
                 .foregroundStyle(.red)
+                .lineLimit(2)
             Spacer()
             Button("重试") {
                 save(mutation)
-                if failedMutation == nil { focusComposer() }
+                if saves.pendingFailure == nil { focusComposer() }
             }
             .disabled(!mutation.canRetry)
             .accessibilityLabel("重试保存任务")
             Button("关闭") {
-                failedMutation = nil
+                saves.dismissPendingFailure()
                 focusComposer()
             }
             .accessibilityLabel("关闭保存错误提示")
@@ -135,11 +179,9 @@ struct TaskPanelView: View {
 
     private func save(_ mutation: TaskPanelMutation) {
         do {
-            try mutation.perform(in: store)
-            failedMutation = nil
+            try saves.perform(mutation, in: store)
         } catch {
-            failedMutation = mutation
-            AccessibilityNotification.Announcement("任务未保存，可重试。").post()
+            AccessibilityNotification.Announcement(mutation.failureMessage).post()
         }
     }
 }

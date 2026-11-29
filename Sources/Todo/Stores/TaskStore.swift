@@ -28,6 +28,11 @@ final class TaskStore {
         self.now = now
     }
 
+    func activeCount() throws -> Int {
+        let active = FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isCompleted })
+        return try modelContext.fetchCount(active)
+    }
+
     @discardableResult
     func add(title: String, dueAt: Date?) throws -> TaskItem {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)

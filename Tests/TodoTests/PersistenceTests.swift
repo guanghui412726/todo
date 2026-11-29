@@ -65,4 +65,64 @@ final class PersistenceTests: XCTestCase {
 
         XCTAssertTrue(controller is NSHostingController<StorageUnavailableView>)
     }
+
+    func testStoreCountsOnlyPersistedActiveTasksAtStartup() throws {
+        let context = try TestModelContainer.makeContext()
+        let writer = TaskStore(modelContext: context)
+        try writer.add(title: "待办一", dueAt: nil)
+        try writer.add(title: "待办二", dueAt: nil)
+        let finished = try writer.add(title: "已完成", dueAt: nil)
+        try writer.toggleCompletion(finished)
+
+        let reader = TaskStore(modelContext: ModelContext(context.container))
+        XCTAssertEqual(try reader.activeCount(), 2)
+    }
+
+    func testStartupCountReadErrorOpensStorageErrorPanel() throws {
+        let context = try TestModelContainer.makeContext()
+        let delegate = TodoAppDelegate(containerFactory: ModelContainerFactory { context.container },
+                                       readActiveCount: { _ in throw DiskFailure.unavailable })
+
+        let controller = delegate.makePanelController(shortcutStatus: .stopped)
+
+        XCTAssertTrue(controller is NSHostingController<StorageUnavailableView>)
+    }
+
+    func testSuccessfulToggleLeavesFailedDeleteAvailableForRetry() throws {
+        let context = try TestModelContainer.makeContext()
+        let store = TaskStore(modelContext: context)
+        let first = try store.add(title: "第一项", dueAt: nil)
+        let second = try store.add(title: "第二项", dueAt: nil)
+        let failing = TaskStore(modelContext: context, saveContext: { _ in throw DiskFailure.unavailable })
+        var saves = TaskPanelSaves()
+
+        XCTAssertThrowsError(try saves.perform(.delete(first), in: failing))
+        try saves.perform(.toggle(second), in: store)
+        let retry = try XCTUnwrap(saves.pendingFailure)
+        try saves.perform(retry, in: store)
+
+        let rows = try ModelContext(context.container).fetch(FetchDescriptor<TaskItem>())
+        XCTAssertEqual(rows.map(\.title), ["第二项"])
+        XCTAssertEqual(rows.first?.isCompleted, true)
+        XCTAssertNil(saves.pendingFailure)
+    }
+
+    func testDismissingOneFailedDeletionKeepsTheOtherTaskAvailableForRetry() throws {
+        let context = try TestModelContainer.makeContext()
+        let store = TaskStore(modelContext: context)
+        let first = try store.add(title: "第一项", dueAt: nil)
+        let second = try store.add(title: "第二项", dueAt: nil)
+        let failing = TaskStore(modelContext: context, saveContext: { _ in throw DiskFailure.unavailable })
+        var saves = TaskPanelSaves()
+
+        XCTAssertThrowsError(try saves.perform(.delete(first), in: failing))
+        XCTAssertThrowsError(try saves.perform(.delete(first), in: failing))
+        XCTAssertThrowsError(try saves.perform(.delete(second), in: failing))
+        saves.dismissPendingFailure()
+        try saves.perform(XCTUnwrap(saves.pendingFailure), in: store)
+
+        let rows = try ModelContext(context.container).fetch(FetchDescriptor<TaskItem>())
+        XCTAssertEqual(rows.map(\.title), ["第一项"])
+        XCTAssertNil(saves.pendingFailure)
+    }
 }

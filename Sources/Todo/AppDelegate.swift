@@ -12,14 +12,17 @@ extension Notification.Name {
 final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem?
     private let containerFactory: ModelContainerFactory
+    private let readActiveCount: (TaskStore) throws -> Int
     private var container: ModelContainer?
     private let popover = NSPopover()
     private var presentation = PopoverPresentationState()
     private let shortcut = GlobalShortcutService()
     private let launchAtLogin = LaunchAtLoginService()
 
-    init(containerFactory: ModelContainerFactory = ModelContainerFactory()) {
+    init(containerFactory: ModelContainerFactory = ModelContainerFactory(),
+         readActiveCount: @escaping (TaskStore) throws -> Int = { try $0.activeCount() }) {
         self.containerFactory = containerFactory
+        self.readActiveCount = readActiveCount
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -43,11 +46,10 @@ final class TodoAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate 
     func makePanelController(shortcutStatus: GlobalShortcutService.State) -> NSViewController {
         do {
             let container = try containerFactory.make()
-            let context = container.mainContext
-            let active = FetchDescriptor<TaskItem>(predicate: #Predicate { !$0.isCompleted })
-            updateStatusItem(activeCount: try context.fetchCount(active))
+            let store = TaskStore(modelContext: container.mainContext)
+            updateStatusItem(activeCount: try readActiveCount(store))
             self.container = container
-            let panel = TaskPanelView(store: TaskStore(modelContext: context),
+            let panel = TaskPanelView(store: store,
                                       launchAtLogin: launchAtLogin,
                                       shortcutStatus: shortcutStatus,
                                       onClose: { [weak self] in self?.hidePopover() }) { [weak self] count in
