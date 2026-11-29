@@ -12,6 +12,8 @@
     <string>Todo</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
     <key>LSUIElement</key>
     <true/>
     <key>LSMinimumSystemVersion</key>
