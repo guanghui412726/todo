@@ -39,7 +39,18 @@ enum TaskTheme {
     })
 
     static let softBorder = Color.primary.opacity(0.08)
-    static let completedGreen = Color(nsColor: NSColor(srgbRed: 0.25, green: 0.57, blue: 0.38, alpha: 1))
+    static let completedGreen = Color(nsColor: NSColor(name: nil) { appearance in
+        switch appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua]) {
+        case .accessibilityHighContrastDarkAqua:
+            NSColor(srgbRed: 0.72, green: 0.95, blue: 0.77, alpha: 1)
+        case .accessibilityHighContrastAqua:
+            NSColor(srgbRed: 0.11, green: 0.36, blue: 0.18, alpha: 1)
+        case .darkAqua:
+            NSColor(srgbRed: 0.58, green: 0.82, blue: 0.64, alpha: 1)
+        default:
+            NSColor(srgbRed: 0.14, green: 0.40, blue: 0.22, alpha: 1)
+        }
+    })
 
     static let sage = Color(nsColor: NSColor(name: nil) { appearance in
         switch appearance.bestMatch(from: [.accessibilityHighContrastDarkAqua, .accessibilityHighContrastAqua, .darkAqua, .aqua]) {

@@ -18,6 +18,8 @@ struct TaskRowView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(completed ? "撤销完成" : "完成任务")，\(task.title)")
+            .accessibilityValue(completed ? "已完成" : "未完成")
+            .accessibilityHint("点击切换完成状态")
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(task.title)
@@ -48,7 +50,7 @@ struct TaskRowView: View {
                     .frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
-            .foregroundStyle(isHovering ? .secondary : .tertiary)
+            .foregroundStyle(isHovering ? Color.red.opacity(0.85) : Color.secondary)
             .accessibilityLabel("删除任务，\(task.title)")
             .help("删除任务")
         }
