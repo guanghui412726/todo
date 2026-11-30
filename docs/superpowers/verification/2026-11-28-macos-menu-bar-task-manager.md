@@ -1,6 +1,6 @@
 # Todo 发布验证记录
 
-验证日期为 2026-11-29（Asia/Shanghai）。验证主机为 macOS 15.5（24F74，arm64），使用 Xcode 16.4（16F6）和 macOS 15.5 SDK。最低部署目标为 macOS 14.0。最终发布代码提交为 `18ad727`，产品按非公证、ad-hoc 签名方式交付。
+验证日期为 2026-11-30（Asia/Shanghai）。验证主机为 macOS 15.5（24F74，arm64），使用 Xcode 16.4（16F6）和 macOS 15.5 SDK。最低部署目标为 macOS 14.0。最终发布代码提交为 `6ddb97c`，产品按非公证、ad-hoc 签名方式交付。
 
 ## 最终修复回归
 
@@ -11,7 +11,7 @@ DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer xcrun xcodebuild 
 DEVELOPER_DIR=/Users/xy/Downloads/Xcode.app/Contents/Developer xcrun xcodebuild -scheme Todo -destination 'platform=macOS' -derivedDataPath /tmp/todo-final-derived -clonedSourcePackagesDirPath /tmp/todo-final-packages test
 ```
 
-专项测试执行 27 项，完整套件执行 43 项，两次均为零失败。面板布局探针在 240 pt 高的容器中测得 95 pt 的列表视口和 1,152 pt 的滚动内容。任务存储测试覆盖撤销与重做，并验证注入时钟推进 60 秒后写入的完成时间。
+专项测试执行 27 项，完整套件执行 44 项，两次均为零失败。面板布局探针在 240 pt 高的容器中测得 95 pt 的列表视口和 1,152 pt 的滚动内容。任务存储测试覆盖撤销与重做，并验证注入时钟推进 60 秒后写入的完成时间。
 
 ## 最终自动化测试和 Release 构建
 
@@ -47,8 +47,8 @@ shasum -a 256 dist/Todo.dmg dist/Todo.app/Contents/MacOS/Todo
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `dist/Todo.dmg` | `d336d28d9cd4aa31e01092ef6914bb02a07148895adba011ff8f5673ad4e207c` |
-| `dist/Todo.app/Contents/MacOS/Todo` | `ddc9080e4a9f976e34b3a411558d29a91578b1175429a3ce62600069a6ac6e1c` |
+| `dist/Todo.dmg` | `59228750ed61861f77e4ecf8398b967ffb75061436eb2a2f0d902b520b98444f` |
+| `dist/Todo.app/Contents/MacOS/Todo` | `e4b38d2baebcdcafb1adf2af1202f199af3d500b7efb389a6d5064cdf8acd23e` |
 
 打开 `Todo.dmg`，将 `Todo.app` 拖到 `Applications`，然后在“应用程序”中打开 Todo。从网络下载后，Gatekeeper 可能阻止首次打开。如果信任下载来源，可在首次尝试打开后前往“系统设置 → 隐私与安全性 → 仍要打开”，再确认打开。受管理的 Mac 可能受组织策略限制。本次记录验证了镜像挂载、应用内容与签名。拖拽安装及从下载镜像触发的首次打开流程待人工确认。
 
