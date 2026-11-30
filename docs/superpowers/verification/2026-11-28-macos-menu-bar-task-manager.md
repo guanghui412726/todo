@@ -28,7 +28,7 @@ bash Tests/Packaging/test-release-sandbox.sh
 
 | 检查 | 结果 |
 | --- | --- |
-| 完整 XCTest 套件 | 退出码 `0`，`Executed 43 tests, with 0 failures`，`** TEST SUCCEEDED **`。输出包含测试主动模拟的存储失败日志，以及 Vision OCR 测试期间的 RenderBox 私有框架警告。 |
+| 完整 XCTest 套件 | 退出码 `0`，`Executed 44 tests, with 0 failures`，`** TEST SUCCEEDED **`。输出包含测试主动模拟的存储失败日志，以及 Vision OCR 测试期间的 RenderBox 私有框架警告。 |
 | Release 重建 | 干净构建和打包均退出 `0`，生成通用应用 `dist/Todo.app` 和安装镜像 `dist/Todo.dmg`。 |
 | Release 产物校验 | 退出码 `0`，`PASS: validated dist/Todo.app and dist/Todo.dmg`。可执行文件包含 `x86_64` 和 `arm64`，两个架构的签名均为 `Signature=adhoc`，两个架构及镜像内应用的 `com.apple.security.app-sandbox` 均为布尔值 `true`。独立 App 与镜像内 App 均通过严格签名校验。DMG 以只读方式挂载，`Applications` 链接指向 `/Applications`，两个 App 的 `Contents` 一致，校验结束后镜像已弹出。 |
 | 发布失败回滚 | 退出码 `0`，`PASS: restored both dangling links after publication failed`。测试注入中途发布失败，并验证原有两个悬空符号链接均被恢复。 |
@@ -47,8 +47,8 @@ shasum -a 256 dist/Todo.dmg dist/Todo.app/Contents/MacOS/Todo
 
 | 文件 | SHA-256 |
 | --- | --- |
-| `dist/Todo.dmg` | `73ba4d15bde56a4c6abe9fbda1c073e5353f5ff1ed7ec87ea0e85bc7e74308d3` |
-| `dist/Todo.app/Contents/MacOS/Todo` | `8cb571a192ad25824aac337fdc842014b66e365971b1ffdfb020a89ff773c1ea` |
+| `dist/Todo.dmg` | `d336d28d9cd4aa31e01092ef6914bb02a07148895adba011ff8f5673ad4e207c` |
+| `dist/Todo.app/Contents/MacOS/Todo` | `ddc9080e4a9f976e34b3a411558d29a91578b1175429a3ce62600069a6ac6e1c` |
 
 打开 `Todo.dmg`，将 `Todo.app` 拖到 `Applications`，然后在“应用程序”中打开 Todo。从网络下载后，Gatekeeper 可能阻止首次打开。如果信任下载来源，可在首次尝试打开后前往“系统设置 → 隐私与安全性 → 仍要打开”，再确认打开。受管理的 Mac 可能受组织策略限制。本次记录验证了镜像挂载、应用内容与签名。拖拽安装及从下载镜像触发的首次打开流程待人工确认。
 

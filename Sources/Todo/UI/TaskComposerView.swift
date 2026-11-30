@@ -29,6 +29,13 @@ struct TaskComposerView: View {
             TextField("添加一项任务…", text: $draft.title)
                 .textFieldStyle(.plain)
                 .font(TaskTheme.primaryFont)
+                .padding(.horizontal, 12)
+                .frame(height: 36)
+                .background(TaskTheme.panelBackground, in: RoundedRectangle(cornerRadius: TaskTheme.inputCornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: TaskTheme.inputCornerRadius, style: .continuous)
+                        .stroke(TaskTheme.softBorder, lineWidth: 1)
+                }
                 .focused($editingTitle)
                 .accessibilityLabel("任务标题")
                 .onChange(of: draft.title) { _, value in
@@ -50,21 +57,33 @@ struct TaskComposerView: View {
                         }
                     }
                     .font(TaskTheme.secondaryFont)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderless)
                 .foregroundStyle(draft.dueAt == nil ? Color.secondary : TaskTheme.sage)
+                .background(draft.dueAt == nil ? Color.clear : TaskTheme.sage.opacity(0.11), in: Capsule())
                 .accessibilityLabel("设置截止时间")
                 .accessibilityValue(draft.dueAt?.formatted(date: .abbreviated, time: .shortened) ?? "未设置")
                 .popover(isPresented: $showingDatePicker) { dateEditor }
 
                 Spacer()
-                Button("添加", action: submit)
+                Button(action: submit) {
+                    Label("添加", systemImage: "plus")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(TaskTheme.sage)
                     .controlSize(.small)
                     .disabled(draft.trimmedTitle.isEmpty)
             }
         }
         .padding(11)
-        .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 8))
+        .padding(.horizontal, 1)
+        .background(TaskTheme.composerBackground, in: RoundedRectangle(cornerRadius: TaskTheme.composerCornerRadius, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: TaskTheme.composerCornerRadius, style: .continuous)
+                .stroke(TaskTheme.softBorder, lineWidth: 1)
+        }
         .onReceive(NotificationCenter.default.publisher(for: .focusTaskInput)) { _ in
             showingDatePicker = false
             editingTitle = true

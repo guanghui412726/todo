@@ -4,6 +4,10 @@ import XCTest
 @testable import Todo
 
 final class TaskPanelFormattingTests: XCTestCase {
+    func testElegantRowsHaveGenerousHeight() {
+        XCTAssertEqual(TaskTheme.rowHeight, 56, "Task rows should breathe instead of looking like default compact controls")
+    }
+
     private var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 8 * 3600)!

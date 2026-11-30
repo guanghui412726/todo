@@ -31,6 +31,10 @@ struct SettingsView: View {
         }
         .font(TaskTheme.primaryFont)
         .padding(12)
-        .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 8))
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(TaskTheme.softBorder, lineWidth: 1)
+        }
     }
 }

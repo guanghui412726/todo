@@ -101,6 +101,8 @@ struct TaskPanelView: View {
         }
         .frame(width: TaskTheme.panelWidth)
         .frame(maxHeight: TaskTheme.panelMaxHeight)
+        .background(TaskTheme.panelBackground)
+        .clipShape(RoundedRectangle(cornerRadius: TaskTheme.panelCornerRadius, style: .continuous))
         .tint(TaskTheme.sage)
         .onExitCommand(perform: onClose)
         .onChange(of: active.count, initial: true) { _, count in onActiveCountChange(count) }
@@ -111,14 +113,23 @@ struct TaskPanelView: View {
 
     private func header(activeCount: Int) -> some View {
         HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("任务清单")
-                    .font(.title3.weight(.semibold))
-                TimelineView(.everyMinute) { timeline in
-                    let date = timeline.date.formatted(.dateTime.month().day().weekday().locale(Locale(identifier: "zh_CN")))
-                    Text("\(date) · \(activeCount) 项待办")
-                        .font(TaskTheme.secondaryFont)
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                Image(nsImage: TaskBeanIconRenderer.makeTemplateImage())
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 24, height: 22)
+                    .foregroundStyle(TaskTheme.sage)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("任务清单")
+                        .font(.title3.weight(.semibold))
+                    TimelineView(.everyMinute) { timeline in
+                        let date = timeline.date.formatted(.dateTime.month().day().weekday().locale(Locale(identifier: "zh_CN")))
+                        Text("\(date) · \(activeCount) 项待办")
+                            .font(TaskTheme.secondaryFont)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             Spacer()
@@ -129,6 +140,7 @@ struct TaskPanelView: View {
                 Image(systemName: "gearshape").frame(width: 24, height: 24)
             }
             .buttonStyle(.borderless)
+            .background(Color.primary.opacity(0.06), in: Circle())
             .fixedSize()
             .accessibilityLabel("设置")
             .accessibilityValue(showsSettings ? "已展开" : "已收起")
@@ -173,6 +185,9 @@ struct TaskPanelView: View {
         }
         .controlSize(.small)
         .font(TaskTheme.secondaryFont)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color.red.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
     private func focusComposer() {
